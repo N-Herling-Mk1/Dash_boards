@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Stationary Wedge · Rotating Dial · Pseudo Display</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#000;
+      --panel-bg:radial-gradient(circle at 50% 50%,#020617 0%,#000 60%,#000 100%);
+      --text:#e2e8f0;
+      --muted:#94a3b8;
+      --accent:#22c55e;
+      --hud-bg:rgba(2,6,23,0.72);
+      --hud-border:rgba(148,163,184,.45);
+      --hud-glow:rgba(34,197,94,.22);
+      --wedge-fill:radial-gradient(circle at 10% 50%,rgba(18,252,142,0.16) 0%,rgba(0,0,0,0) 65%);
+    }
+
+    html,body{
+      margin:0;
+      height:100%;
+      background:var(--bg);
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+      color:var(--text);
+    }
+
+    .shell{
+      width:min(92vw,1100px);
+      aspect-ratio:16/9;
+      background:var(--panel-bg);
+      border:1px solid rgba(148,163,184,.16);
+      border-radius:22px;
+      position:relative;
+      display:flex;
+      gap:18px;
+      padding:18px 18px 18px 20px;
+      box-sizing:border-box;
+      overflow:hidden;
+      box-shadow:0 20px 60px rgba(0,0,0,.5);
+    }
+
+    .tag{
+      position:absolute;
+      top:12px;
+      left:18px;
+      font-size:10px;
+      text-transform:uppercase;
+      letter-spacing:.16em;
+      color:var(--muted);
+      z-index:10;
+    }
+
+    /* LEFT: scope + wedges */
+    .left-zone{
+      position:relative;
+      flex:0 0 42%;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+    }
+
+    .dial{
+      position:absolute;
+      width:70%;
+      aspect-ratio:1/1;
+      border-radius:50%;
+      background:
+        radial-gradient(circle,
+          rgba(15,118,110,0.38) 0%,
+          rgba(15,23,42,0.45) 55%,
+          rgba(0,0,0,0.96) 85%);
+      box-shadow:
+        0 0 16px rgba(15,118,110,.45),
+        0 0 42px rgba(34,197,94,.18);
+      outline:2px solid rgba(148,163,184,.36);
+      outline-offset:6px;
+      transform-origin:50% 50%;
+      z-index:1;
+    }
+
+    .wedge-layer{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      z-index:2;
+    }
+
+    /* Stationary inner wedge */
+    .wedge-stationary{
+      position:absolute;
+      width:64%;
+      height:64%;
+      top:18%;
+      left:18%;
+      clip-path:polygon(
+        50% 50%,
+        100% 40%,
+        100% 60%
+      );
+      background:var(--wedge-fill);
+      border-right:2px solid rgba(190,255,210,0.38);
+      filter:drop-shadow(0 0 10px rgba(34,197,94,0.55));
+    }
+
+    /* Rotating wedge: slightly larger than dial */
+    .wedge-rotating{
+      position:absolute;
+      width:82%;
+      height:82%;
+      top:9%;
+      left:9%;
+      clip-path:polygon(
+        50% 50%,
+        100% 35%,
+        100% 65%
+      );
+      background:radial-gradient(circle at 70% 50%, rgba(56,189,248,0.22), rgba(0,0,0,0));
+      mix-blend-mode:screen;
+      opacity:0.9;
+      transform-origin:50% 50%;
+    }
+
+    /* RIGHT: metrics + 3D sphere + lattice */
+    .right-zone{
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      justify-content:center;
+      position:relative;
+    }
+
+    .orb-wrap{
+      display:flex;
+      flex-direction:row;
+      align-items:flex-end;
+      justify-content:flex-end;
+      gap:10px;
+      margin-left:auto;
+      width:100%;
+    }
+
+    .orb-block{
+      display:flex;
+      flex-direction:column;
+      gap:3px;
+    }
+
+    .lattice-block{
+      flex:1;
+      align-items:flex-start;
+    }
+
+    .sphere-block{
+      align-items:flex-end;
+    }
+
+    .orb-label{
+      font-size:8px;
+      text-transform:uppercase;
+      letter-spacing:.14em;
+      color:var(--muted);
+    }
+
+    /* Lattice: stretched horizontally & taller */
+    #graph3d{
+      width:100%;
+      height:90px; /* larger Y-axis */
+      border-radius:14px;
+      background:rgba(2,6,23,0.98);
+      border:1px solid rgba(75,85,99,.9);
+      box-shadow:0 0 10px rgba(15,23,42,1);
+      display:block;
+    }
+
+    /* 3D wireframe sphere */
+    #sphere3d{
+      width:150px;
+      height:150px;
+      border-radius:50%;
+      background:transparent;
+      box-shadow:none;
+      border:1px solid rgba(148,163,184,0.35);
+      display:block;
+    }
+
+    .metric-main{
+      background:var(--hud-bg);
+      border:1px solid var(--hud-border);
+      border-radius:14px;
+      padding:8px 12px 6px;
+      box-shadow:0 0 16px var(--hud-glow);
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+    }
+
+    .metric-main-label{
+      font-size:10px;
+      text-transform:uppercase;
+      letter-spacing:.12em;
+      color:var(--muted);
+    }
+
+    .metric-main-value{
+      font-size:22px;
+      font-weight:700;
+      color:#e2fbe6;
+      text-shadow:0 0 7px rgba(34,197,94,.7);
+      line-height:1.05;
+    }
+
+    .metric-main-note{
+      font-size:10px;
+      color:#bfdbfe;
+      opacity:.8;
+    }
+
+    .metric-row{
+      display:flex;
+      gap:6px;
+    }
+
+    .mini-metric{
+      flex:1;
+      background:rgba(2,6,23,0.9);
+      border:1px solid rgba(75,85,99,.9);
+      border-radius:10px;
+      padding:4px 7px 4px;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      gap:1px;
+      box-shadow:0 0 8px rgba(15,23,42,.9);
+    }
+
+    .mini-label{
+      font-size:8px;
+      text-transform:uppercase;
+      letter-spacing:.14em;
+      color:var(--muted);
+      white-space:nowrap;
+    }
+
+    .mini-value{
+      font-size:13px;
+      font-weight:600;
+      color:#bbf7d0;
+    }
+
+    .mini-note{
+      font-size:8px;
+      color:#9ca3af;
+    }
+
+    .pulse-strip{
+      position:relative;
+      margin-top:2px;
+      height:14px;
+      border-radius:999px;
+      background:radial-gradient(circle at 0 50%,rgba(34,197,94,0.16),transparent 70%);
+      overflow:hidden;
+      border:1px solid rgba(75,85,99,.9);
+      box-shadow:0 0 10px rgba(15,23,42,1);
+    }
+
+    .pulse-track{
+      position:absolute;
+      inset:0;
+      display:flex;
+      align-items:center;
+      gap:18px;
+      padding:0 6px;
+      box-sizing:border-box;
+      font-size:0;
+    }
+
+    .pulse{
+      width:14px;
+      height:4px;
+      border-radius:999px;
+      background:var(--accent);
+      opacity:0;
+      animation:pulseMove 1.6s linear infinite;
+    }
+
+    .pulse:nth-child(2){ animation-delay:.25s; }
+    .pulse:nth-child(3){ animation-delay:.5s; }
+    .pulse:nth-child(4){ animation-delay:.75s; }
+    .pulse:nth-child(5){ animation-delay:1s; }
+
+    @keyframes pulseMove{
+      0%{ transform:translateX(-10%); opacity:0; }
+      10%{ opacity:1; }
+      70%{ opacity:1; }
+      100%{ transform:translateX(260%); opacity:0; }
+    }
+
+    .spark-wrap{
+      margin-top:4px;
+      padding:5px 7px 4px;
+      background:rgba(2,6,23,0.96);
+      border-radius:10px;
+      border:1px solid rgba(75,85,99,.85);
+      box-shadow:0 0 12px rgba(15,23,42,.95);
+    }
+
+    .spark-label{
+      font-size:8px;
+      text-transform:uppercase;
+      letter-spacing:.14em;
+      color:var(--muted);
+      margin-bottom:2px;
+    }
+
+    #sparkline{
+      width:100%;
+      height:32px;
+      display:block;
+    }
+
+    @media (max-width: 720px){
+      .shell{
+        flex-direction:column;
+        gap:10px;
+      }
+      .left-zone{
+        flex:0 0 auto;
+        height:46%;
+      }
+      .right-zone{
+        width:100%;
+      }
+      .orb-wrap{
+        justify-content:flex-start;
+      }
+      .lattice-block,
+      .sphere-block{
+        align-items:flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="tag">pseudo metric wedge</div>
+
+    <!-- LEFT: rotating scope + wedges -->
+    <div class="left-zone">
+      <div class="dial" id="dial"></div>
+      <div class="wedge-layer">
+        <div class="wedge-stationary"></div>
+        <div class="wedge-rotating" id="wedge-rot"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: lattice + sphere + metrics -->
+    <div class="right-zone">
+      <div class="orb-wrap">
+        <div class="orb-block lattice-block">
+          <div class="orb-label">node lattice</div>
+          <canvas id="graph3d"></canvas>
+        </div>
+        <div class="orb-block sphere-block">
+          <div class="orb-label">3d wireframe sphere</div>
+          <canvas id="sphere3d"></canvas>
+        </div>
+      </div>
+
+      <div class="metric-main">
+        <div class="metric-main-label" id="m-label">CPU load</div>
+        <div class="metric-main-value" id="m-value">47%</div>
+        <div class="metric-main-note" id="m-note">within operating band</div>
+      </div>
+
+      <div class="metric-row">
+        <div class="mini-metric">
+          <div class="mini-label">GPU TEMP</div>
+          <div class="mini-value" id="mm-gpu">62°C</div>
+          <div class="mini-note">fan 41%</div>
+        </div>
+        <div class="mini-metric">
+          <div class="mini-label">RAM USAGE</div>
+          <div class="mini-value" id="mm-ram">11.9 GB</div>
+          <div class="mini-note">stable alloc</div>
+        </div>
+        <div class="mini-metric">
+          <div class="mini-label">NET THROUGHPUT</div>
+          <div class="mini-value" id="mm-net">238 / 118</div>
+          <div class="mini-note">mbps in / out</div>
+        </div>
+      </div>
+
+      <div class="pulse-strip">
+        <div class="pulse-track">
+          <div class="pulse"></div>
+          <div class="pulse"></div>
+          <div class="pulse"></div>
+          <div class="pulse"></div>
+          <div class="pulse"></div>
+        </div>
+      </div>
+
+      <div class="spark-wrap">
+        <div class="spark-label">signal · rolling sample</div>
+        <canvas id="sparkline"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ===== Elements ===== */
+    const dial      = document.getElementById('dial');
+    const wedgeRot  = document.getElementById('wedge-rot');
+
+    const mLabel    = document.getElementById('m-label');
+    const mValue    = document.getElementById('m-value');
+    const mNote     = document.getElementById('m-note');
+    const mmGpu     = document.getElementById('mm-gpu');
+    const mmRam     = document.getElementById('mm-ram');
+    const mmNet     = document.getElementById('mm-net');
+
+    const graphCanvas  = document.getElementById('graph3d');
+    const gctx         = graphCanvas.getContext('2d');
+
+    const sphereCanvas = document.getElementById('sphere3d');
+    const sctx         = sphereCanvas.getContext('2d');
+
+    const spark        = document.getElementById('sparkline');
+    const sparkCtx     = spark.getContext('2d');
+
+    /* ===== Config ===== */
+    const SECTORS = [
+      { name:'CPU load',  value:()=>`${42 + randInt(0,8)}%`,             note:'band: ok' },
+      { name:'GPU temp',  value:()=>`${58 + randInt(0,10)}°C`,           note:'fan duty adaptive' },
+      { name:'RAM usage', value:()=>`${(10.8 + Math.random()*2).toFixed(1)} GB`, note:'no leaks detected' },
+      { name:'Net in',    value:()=>`${180 + randInt(0,120)} Mbps`,      note:'transient bursts' },
+      { name:'Net out',   value:()=>`${90 + randInt(0,60)} Mbps`,        note:'synced' },
+      { name:'Disk i/o',  value:()=>`${260 + randInt(40,160)} MB/s`,     note:'seq writes' },
+      { name:'QPS',       value:()=>`${(6.5 + Math.random()*3).toFixed(1)}k/s`, note:'p95 < 30 ms' },
+      { name:'Errors',    value:()=>`${randInt(0,1)}`,                   note:'clean channel' },
+    ];
+
+    const VIRIDIS_COLORS = [
+      "#440154","#482777","#3E4989","#31688E",
+      "#26828E","#1F9E89","#35B779","#6DCD59",
+      "#B4DE2C","#FDE725"
+    ];
+
+    const ROT_SPEED_DEG         = 24;
+    const MINI_UPDATE_INTERVAL  = 1500;
+    const SPARK_UPDATE_INTERVAL = 1000;
+    const SPARK_POINTS          = 70;
+
+    const BASE_SPAWN_CHANCE     = 0.14;
+    const CLUSTER_SPAWN_CHANCE  = 0.04;
+    const MAX_BASE_PULSES       = 140;
+    const MAX_CLUSTER_PULSES    = 220;
+    const MAX_CLUSTERS          = 4;
+
+    /* ===== State ===== */
+    let lastMetricIdx   = -1;
+    let lastMiniUpdate  = 0;
+    let lastSparkUpdate = 0;
+
+    // sphere
+    let sphereW = 0, sphereH = 0, cx = 0, cy = 0, radius = 0;
+
+    // sparkline
+    let sparkData = [];
+
+    // satellites
+    let satellitePulses   = [];
+    let satelliteClusters = [];
+
+    // lattice / graph
+    let gW = 0, gH = 0, gcx = 0, gcy = 0, gR = 0;
+    let graphNodes = [];
+    let graphEdges = [];
+
+    // continuous time base
+    const startTS = performance.now();
+
+    /* ===== Utils ===== */
+    function randInt(a,b){ return Math.floor(a + Math.random()*(b-a+1)); }
+    function clamp(v,min,max){ return v < min ? min : v > max ? max : v; }
+    function lerp(a,b,t){ return a + (b-a)*t; }
+    function hexToRgb(h){
+      const n = parseInt(h.slice(1),16);
+      return { r:(n>>16)&255, g:(n>>8)&255, b:n&255 };
+    }
+
+    function makeTransformer(rotY){
+      const tilt = 23.5 * Math.PI / 180;
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+
+      return function(x0,y0,z0){
+        const y1 = y0 * cosT - z0 * sinT;
+        const z1 = y0 * sinT + z0 * cosT;
+        const x1 = x0;
+        const x2 = x1 * cosR + z1 * sinR;
+        const z2 = -x1 * sinR + z1 * cosR;
+        return { x:x2, y:y1, z:z2 };
+      };
+    }
+
+    /* ===== Sphere helpers ===== */
+    function resizeSphere(){
+      const rect = sphereCanvas.getBoundingClientRect();
+      sphereCanvas.width  = rect.width * window.devicePixelRatio;
+      sphereCanvas.height = rect.height * window.devicePixelRatio;
+      sctx.setTransform(window.devicePixelRatio,0,0,window.devicePixelRatio,0,0);
+
+      sphereW = rect.width;
+      sphereH = rect.height;
+      cx = sphereW / 2;
+      cy = sphereH / 2;
+      radius = Math.min(sphereW, sphereH) * 0.42;
+    }
+
+    function project3D(x, y, z, persp){
+      const s = persp / (persp + z);
+      return { x: cx + x * s, y: cy + y * s };
+    }
+
+    function randomPointOnSphereLocal(r){
+      const u = Math.random();
+      const v = Math.random();
+      const phi = 2 * Math.PI * u;
+      const cosTheta = 2 * v - 1;
+      const sinTheta = Math.sqrt(1 - cosTheta*cosTheta);
+      return {
+        x0: r * sinTheta * Math.cos(phi),
+        y0: r * cosTheta,
+        z0: r * sinTheta * Math.sin(phi)
+      };
+    }
+
+    /* ===== Sphere satellites ===== */
+    function spawnSatellitePulseAt(x0,y0,z0,now){
+      const color = VIRIDIS_COLORS[(Math.random() * VIRIDIS_COLORS.length) | 0];
+      const life  = 500 + Math.random()*1200;
+      const size  = 1.6 + Math.random()*2.2;
+      satellitePulses.push({ x0, y0, z0, color, born:now, life, size });
+    }
+
+    function spawnSatellitePulseRandom(now){
+      if (!radius) return;
+      const p = randomPointOnSphereLocal(radius);
+      spawnSatellitePulseAt(p.x0, p.y0, p.z0, now);
+    }
+
+    function spawnClusterCenter(now){
+      if (!radius) return;
+      const p = randomPointOnSphereLocal(radius);
+      satelliteClusters.push({
+        x0: p.x0,
+        y0: p.y0,
+        z0: p.z0,
+        born: now,
+        life: 900 + Math.random()*1800
+      });
+    }
+
+    function drawSphere3D(rotY){
+      if (!radius) return;
+
+      const now       = performance.now();
+      const persp     = radius * 3.0;
+      const longLines = 16;
+      const latLines  = 9;
+      const steps     = 120;
+      const transform = makeTransformer(rotY);
+
+      if (Math.random() < CLUSTER_SPAWN_CHANCE && satelliteClusters.length < MAX_CLUSTERS){
+        spawnClusterCenter(now);
+      }
+      satelliteClusters = satelliteClusters.filter(c => now - c.born < c.life);
+
+      if (Math.random() < BASE_SPAWN_CHANCE && satellitePulses.length < MAX_BASE_PULSES){
+        spawnSatellitePulseRandom(now);
+      }
+
+      for (const c of satelliteClusters){
+        if (satellitePulses.length >= MAX_CLUSTER_PULSES) break;
+        if (Math.random() < 0.5){
+          let nx = c.x0 + (Math.random()-0.5) * 0.35 * radius;
+          let ny = c.y0 + (Math.random()-0.5) * 0.35 * radius;
+          let nz = c.z0 + (Math.random()-0.5) * 0.35 * radius;
+          const len = Math.hypot(nx, ny, nz) || radius;
+          nx = nx / len * radius;
+          ny = ny / len * radius;
+          nz = nz / len * radius;
+          spawnSatellitePulseAt(nx, ny, nz, now);
+        }
+      }
+
+      satellitePulses = satellitePulses.filter(p => now - p.born < p.life);
+
+      sctx.clearRect(0,0,sphereW,sphereH);
+      sctx.globalAlpha = 0.18;
+      sctx.fillStyle = "#020814";
+      sctx.beginPath();
+      sctx.arc(cx, cy, radius * 1.05, 0, Math.PI*2);
+      sctx.fill();
+      sctx.globalAlpha = 1;
+
+      function strokeSegment(prev, curr){
+        if (!prev) return;
+        const depth = (prev.nz + curr.nz) * 0.5;
+        const front = Math.max(depth, 0);
+        const alpha = 0.18 + 0.55 * front;
+        const width = 0.4 + 0.5 * front;
+        sctx.strokeStyle = `rgba(190,255,210,${alpha})`;
+        sctx.lineWidth   = width;
+        sctx.beginPath();
+        sctx.moveTo(prev.x, prev.y);
+        sctx.lineTo(curr.x, curr.y);
+        sctx.stroke();
+      }
+
+      // latitude rings
+      for(let j=1;j<latLines;j++){
+        const theta = (j / latLines) * Math.PI - Math.PI/2;
+        const baseY = radius * Math.sin(theta);
+        const ringR = radius * Math.cos(theta);
+        if (ringR <= 0.5) continue;
+        let prev = null;
+        for(let i=0;i<=steps;i++){
+          const phi = (i / steps) * Math.PI*2 - Math.PI;
+          const x0  = ringR * Math.cos(phi);
+          const z0  = ringR * Math.sin(phi);
+          const t   = transform(x0, baseY, z0);
+          const p   = project3D(t.x, t.y, t.z, persp);
+          const curr= { x:p.x, y:p.y, nz:t.z / radius };
+          strokeSegment(prev, curr);
+          prev = curr;
+        }
+      }
+
+      // longitude lines
+      for(let k=0;k<longLines;k++){
+        const phi0 = (k / longLines) * Math.PI*2;
+        let prev = null;
+        for(let i=0;i<=steps;i++){
+          const theta = (i / steps) * Math.PI - Math.PI/2;
+          const x0 = radius * Math.cos(theta) * Math.cos(phi0);
+          const z0 = radius * Math.cos(theta) * Math.sin(phi0);
+          const y0 = radius * Math.sin(theta);
+          const t  = transform(x0, y0, z0);
+          const p  = project3D(t.x, t.y, t.z, persp);
+          const curr = { x:p.x, y:p.y, nz:t.z / radius };
+          strokeSegment(prev, curr);
+          prev = curr;
+        }
+      }
+
+      // satellites
+      for(const pulse of satellitePulses){
+        const age  = (now - pulse.born) / pulse.life;
+        const fade = 1 - age;
+        if (fade <= 0) continue;
+        const t = transform(pulse.x0, pulse.y0, pulse.z0);
+        const p = project3D(t.x, t.y, t.z, persp);
+        if (t.z < -radius * 0.4) continue;
+        const depth = (t.z / radius + 1) / 2;
+        const alpha = fade * (0.3 + 0.7 * depth);
+        const r     = pulse.size * (0.8 + 0.6 * Math.sin(age * Math.PI));
+        sctx.save();
+        sctx.globalAlpha = alpha;
+        sctx.fillStyle   = pulse.color;
+        sctx.beginPath();
+        sctx.arc(p.x, p.y, r, 0, Math.PI*2);
+        sctx.fill();
+        sctx.globalAlpha = alpha * 0.4;
+        sctx.beginPath();
+        sctx.arc(p.x, p.y, r * 1.9, 0, Math.PI*2);
+        sctx.fill();
+        sctx.restore();
+      }
+    }
+
+    /* ===== Lattice (ball-stick network) ===== */
+    function resizeGraph(){
+      const rect = graphCanvas.getBoundingClientRect();
+      graphCanvas.width  = rect.width * window.devicePixelRatio;
+      graphCanvas.height = rect.height * window.devicePixelRatio;
+      gctx.setTransform(window.devicePixelRatio,0,0,window.devicePixelRatio,0,0);
+
+      gW = rect.width;
+      gH = rect.height;
+      gcx = gW / 2;
+      gcy = gH / 2;
+      gR = Math.min(gW, gH) * 0.42;
+
+      if (!graphNodes.length){
+        initGraph();
+      }
+    }
+
+    function randomPointOnSphereGraph(r){
+      const u = Math.random();
+      const v = Math.random();
+      const phi = 2 * Math.PI * u;
+      const cosTheta = 2 * v - 1;
+      const sinTheta = Math.sqrt(1 - cosTheta*cosTheta);
+      return {
+        x0: r * sinTheta * Math.cos(phi),
+        y0: r * cosTheta,
+        z0: r * sinTheta * Math.sin(phi)
+      };
+    }
+
+    function initGraph(){
+      graphNodes = [];
+      const count = 16;
+      for(let i=0;i<count;i++){
+        graphNodes.push(randomPointOnSphereGraph(gR));
+      }
+
+      graphEdges = [];
+      for(let i=0;i<count;i++){
+        const src = graphNodes[i];
+        const dists = [];
+        for(let j=0;j<count;j++){
+          if(i===j) continue;
+          const dst = graphNodes[j];
+          const dx = src.x0 - dst.x0;
+          const dy = src.y0 - dst.y0;
+          const dz = src.z0 - dst.z0;
+          dists.push({ j, d: dx*dx + dy*dy + dz*dz });
+        }
+        dists.sort((a,b)=>a.d-b.d);
+        for(let k=0;k<3;k++){
+          const j = dists[k].j;
+          if(i < j){
+            graphEdges.push([i,j]);
+          }
+        }
+      }
+    }
+
+    function project3DGraph(x,y,z,persp){
+      const s = persp / (persp + z);
+      return { x: gcx + x * s, y: gcy + y * s };
+    }
+
+    function drawGraph3D(rotY){
+      if (!gR || !graphNodes.length) return;
+
+      const persp = gR * 3.0;
+      const transform = makeTransformer(rotY);
+
+      gctx.clearRect(0,0,gW,gH);
+
+      gctx.fillStyle = "rgba(2,6,23,1)";
+      gctx.fillRect(0,0,gW,gH);
+
+      const tNodes = graphNodes.map(n => {
+        const t = transform(n.x0, n.y0, n.z0);
+        const p = project3DGraph(t.x, t.y, t.z, persp);
+        return { x:p.x, y:p.y, z:t.z };
+      });
+
+      // grey edges
+      for(const [i,j] of graphEdges){
+        const a = tNodes[i];
+        const b = tNodes[j];
+        const depth = ((a.z + b.z) / 2) / gR;
+        const alpha = 0.25 + 0.45 * ((depth + 1) / 2);
+        gctx.strokeStyle = `rgba(148,163,184,${alpha})`;
+        gctx.lineWidth = 0.8;
+        gctx.beginPath();
+        gctx.moveTo(a.x, a.y);
+        gctx.lineTo(b.x, b.y);
+        gctx.stroke();
+      }
+
+      // balls: viridis-colored by 3D position
+      for(const n of tNodes){
+        const depth = (n.z / gR + 1) / 2;
+        const ny = (n.y - gcy) / gR;
+        const mix = clamp(depth*0.5 + (1 - ny)*0.5, 0, 0.999);
+        const idx = mix * (VIRIDIS_COLORS.length - 1);
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(i0 + 1, VIRIDIS_COLORS.length - 1);
+        const t = idx - i0;
+        const c0 = hexToRgb(VIRIDIS_COLORS[i0]);
+        const c1 = hexToRgb(VIRIDIS_COLORS[i1]);
+        const r = Math.round(lerp(c0.r, c1.r, t));
+        const g = Math.round(lerp(c0.g, c1.g, t));
+        const b = Math.round(lerp(c0.b, c1.b, t));
+        const rad = 2.2 + 3.3 * depth;
+        gctx.fillStyle = `rgba(${r},${g},${b},0.95)`;
+        gctx.beginPath();
+        gctx.arc(n.x, n.y, rad, 0, Math.PI*2);
+        gctx.fill();
+      }
+    }
+
+    /* ===== Sparkline ===== */
+    function resizeSpark(){
+      const rect = spark.getBoundingClientRect();
+      spark.width  = rect.width * window.devicePixelRatio;
+      spark.height = rect.height * window.devicePixelRatio;
+      sparkCtx.setTransform(window.devicePixelRatio,0,0,window.devicePixelRatio,0,0);
+    }
+
+    function initSpark(){
+      resizeSpark();
+      sparkData = [];
+      let base = 0.5;
+      for(let i=0;i<SPARK_POINTS;i++){
+        base += (Math.random()-0.5)*0.15;
+        sparkData.push(clamp(base,0.15,0.95));
+      }
+    }
+
+    function drawSparkline(now){
+      if (now - lastSparkUpdate < SPARK_UPDATE_INTERVAL) return;
+      lastSparkUpdate = now;
+      if (!sparkData.length) return;
+
+      sparkData.shift();
+      const last = sparkData[sparkData.length-1] || 0.6;
+      const next = clamp(last + (Math.random()-0.5)*0.18, 0.12, 0.98);
+      sparkData.push(next);
+
+      const w = spark.clientWidth;
+      const h = spark.clientHeight;
+
+      sparkCtx.clearRect(0,0,w,h);
+
+      sparkCtx.globalAlpha = 0.22;
+      sparkCtx.fillStyle = "#020817";
+      sparkCtx.fillRect(0,0,w,h);
+
+      sparkCtx.globalAlpha = 0.16;
+      sparkCtx.strokeStyle = "rgba(15,23,42,1)";
+      sparkCtx.beginPath();
+      sparkCtx.moveTo(0,h*0.7);
+      sparkCtx.lineTo(w,h*0.7);
+      sparkCtx.stroke();
+
+      sparkCtx.globalAlpha = 1;
+      sparkCtx.beginPath();
+      for(let i=0;i<sparkData.length;i++){
+        const x = (i/(sparkData.length-1))*w;
+        const y = h - sparkData[i]*h;
+        if(i===0) sparkCtx.moveTo(x,y);
+        else      sparkCtx.lineTo(x,y);
+      }
+      sparkCtx.strokeStyle = "rgba(34,197,94,0.95)";
+      sparkCtx.lineWidth = 1.2;
+      sparkCtx.stroke();
+
+      sparkCtx.strokeStyle = "rgba(34,197,94,0.26)";
+      sparkCtx.lineWidth = 3;
+      sparkCtx.stroke();
+    }
+
+    /* ===== Metrics ===== */
+    function updateMiniMetrics(now){
+      if (now - lastMiniUpdate < MINI_UPDATE_INTERVAL) return;
+      lastMiniUpdate = now;
+      mmGpu.textContent = `${60 + randInt(-3,6)}°C`;
+      mmRam.textContent = `${(11.3 + Math.random()*1.5).toFixed(1)} GB`;
+      mmNet.textContent = `${210 + randInt(-40,60)} / ${110 + randInt(-30,30)}`;
+    }
+
+    function updateMainMetric(dialAngleDeg){
+      const N = SECTORS.length;
+      const sectorSize = 360 / N;
+      const visible = ((360 - (dialAngleDeg % 360) + 360) % 360) / sectorSize;
+      const idx = Math.floor(visible) % N;
+      if (idx === lastMetricIdx) return;
+      const s = SECTORS[idx];
+      mLabel.textContent = s.name;
+      mValue.textContent = s.value();
+      mNote.textContent  = s.note;
+      lastMetricIdx = idx;
+    }
+
+    /* ===== Main loop ===== */
+    function frame(now){
+      const elapsed = (now - startTS) / 1000;
+
+      const dialAngle = (elapsed * ROT_SPEED_DEG) % 360;
+      dial.style.transform = `rotate(${dialAngle}deg)`;
+
+      const wedgeAngle = (elapsed * ROT_SPEED_DEG * 1.35) % 360;
+      wedgeRot.style.transform = `rotate(${wedgeAngle}deg)`;
+
+      updateMainMetric(dialAngle);
+      updateMiniMetrics(now);
+      drawSparkline(now);
+
+      const sphereAngle = elapsed * ROT_SPEED_DEG * 1.2 * Math.PI / 180;
+      drawSphere3D(sphereAngle);
+
+      const graphAngle = elapsed * ROT_SPEED_DEG * 0.9 * Math.PI / 180;
+      drawGraph3D(graphAngle);
+
+      requestAnimationFrame(frame);
+    }
+
+    /* ===== Init ===== */
+    function handleResize(){
+      resizeSphere();
+      resizeGraph();
+      resizeSpark();
+    }
+
+    window.addEventListener('resize', handleResize);
+
+    handleResize();
+    initSpark();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
